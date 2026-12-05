@@ -139,3 +139,45 @@ de los filtros digitales.
 El proyecto no constituye una calibración física de sensores.
 
 ---
+# FASE 3 — RESULTADOS FINALES
+
+## Comparador de suavizado para sensores de temperatura
+
+### Descripción
+
+En esta fase se presenta la evaluación final de tres
+filtros digitales aplicados a registros históricos de
+temperatura ambiental de San Salvador, El Salvador.
+
+Los métodos evaluados son:
+
+- Filtro de media móvil de 5 muestras.
+- Filtro IIR de primer orden (α = 0.35).
+- Filtro FIR de 7 coeficientes con ventana Hamming.
+
+La investigación analiza la reducción del ruido,
+el retardo de detección y el error total de los filtros.
+
+## DOCUMENTOS OFICIALES — FASE 3
+
+### Artículo científico IEEE
+
+📄 **[VER ARTÍCULO IEEE — FASE 3](Articulo_Fase3_TDS115.pdf)**
+
+### Presentación final
+
+📊 **[VER PRESENTACIÓN FINAL — FASE 3](TDS115_Fase_3_PRESENTACIONES.pptx)**
+
+## RESULTADOS PRINCIPALES
+
+| Filtro | Reducción de ruido | Retardo |
+|---|---|---|
+| Media móvil | 62.44 % | 2 horas |
+| IIR | 58.55 % | 1 hora |
+| FIR Hamming | 56.39 % | 3 horas |
+
+Los porcentajes corresponden a una realización de ruido
+con semilla 115. Los resultados completos y el análisis
+estadístico se encuentran en el artículo IEEE.
+
+---
