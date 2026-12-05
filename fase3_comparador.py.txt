@@ -1,0 +1,378 @@
+# ============================================================
+# UNIVERSIDAD DE EL SALVADOR - TDS115
+# PROYECTO FINAL - FASE 3
+# COMPARADOR DE SUAVIZADO PARA SENSORES DE TEMPERATURA
+#
+# Filtros: media móvil (M=5), IIR 1er orden (alpha=0.35),
+#          FIR 7 coeficientes con ventana Hamming (fc=0.125 c/h)
+#
+# Uso en Colab: pegar en una celda y ejecutar (USAR_DATOS_REALES = True).
+# Uso local de prueba: python fase3_comparador.py --sintetico
+#   (solo para probar el código; NO usar esos resultados en el artículo)
+# ============================================================
+
+import os
+import sys
+import json
+import datetime
+import numpy as np
+import pandas as pd
+import scipy.signal as signal
+import matplotlib.pyplot as plt
+
+# ------------------------------------------------------------
+# 1. PARÁMETROS (idénticos a las fases 1 y 2)
+# ------------------------------------------------------------
+N = 336
+FS = 1.0                    # muestras/hora
+TS = 1.0                    # horas
+SIGMA = 0.6                 # °C
+SEMILLA = 115
+FECHA_INICIO, FECHA_FIN = "2026-10-01", "2026-10-14"
+LAT, LON = 13.6929, -89.2182
+
+M = 5
+ALPHA = 0.35
+N_FIR = 7
+FC = 0.125                  # ciclos/hora
+DESCARTE = 20               # muestras iniciales excluidas del RMS
+N_MONTECARLO = 500          # semillas para la dispersión de la Medición 1
+F_DIARIA = 1 / 24           # ciclos/hora (ciclo térmico diario)
+
+BITS, TMIN, TMAX = 12, 0.0, 50.0
+
+USAR_DATOS_REALES = "--sintetico" not in sys.argv
+
+CARPETA = "resultados_fase3"
+CARPETA_DATOS = "datos"
+CSV_DATOS = f"{CARPETA_DATOS}/temperatura_open_meteo.csv"
+os.makedirs(CARPETA, exist_ok=True)
+os.makedirs(CARPETA_DATOS, exist_ok=True)
+
+EN_NOTEBOOK = "get_ipython" in globals() or "ipykernel" in sys.modules
+
+
+def mostrar():
+    if EN_NOTEBOOK:
+        plt.show()
+    else:
+        plt.close("all")
+
+
+# ------------------------------------------------------------
+# 2. DATOS REALES (con CSV guardado para reproducibilidad)
+# ------------------------------------------------------------
+def descargar_open_meteo():
+    import requests
+    url = "https://archive-api.open-meteo.com/v1/archive"
+    params = {
+        "latitude": LAT, "longitude": LON,
+        "start_date": FECHA_INICIO, "end_date": FECHA_FIN,
+        "hourly": "temperature_2m",
+        "timezone": "America/El_Salvador",
+        "models": "era5",
+    }
+    r = requests.get(url, params=params, timeout=40)
+    r.raise_for_status()
+    d = r.json()
+    if d.get("error"):
+        raise ValueError(d.get("reason"))
+    df = pd.DataFrame({
+        "time": pd.to_datetime(d["hourly"]["time"]),
+        "temperatura_2m": np.array(d["hourly"]["temperature_2m"], dtype=float),
+    })
+    return df, r.url
+
+
+if USAR_DATOS_REALES:
+    if os.path.exists(CSV_DATOS):
+        df = pd.read_csv(CSV_DATOS, parse_dates=["time"])
+        fuente = "Open-Meteo ERA5 (CSV guardado)"
+        print("Usando CSV guardado:", CSV_DATOS)
+    else:
+        print("Descargando datos de Open-Meteo...")
+        df, url_usada = descargar_open_meteo()
+        df.to_csv(CSV_DATOS, index=False)
+        fuente = "Open-Meteo ERA5"
+        with open(f"{CARPETA_DATOS}/fuente.txt", "w", encoding="utf-8") as f:
+            f.write(f"Fuente: Open-Meteo Historical Weather API (modelo ERA5)\n")
+            f.write(f"URL: {url_usada}\n")
+            f.write(f"Fecha de descarga: {datetime.date.today()}\n")
+        print("Descarga correcta; CSV guardado en", CSV_DATOS)
+    fechas = pd.DatetimeIndex(df["time"])
+    temperatura = df["temperatura_2m"].to_numpy(dtype=float)
+else:
+    print("*** MODO SINTÉTICO: solo para probar el código ***")
+    n_ = np.arange(N)
+    temperatura = 26 + 3.2 * np.sin(2 * np.pi * (n_ - 7) / 24) \
+        + 0.55 * np.sin(2 * np.pi * n_ / 120)
+    fechas = pd.date_range(FECHA_INICIO, periods=N, freq="h")
+    fuente = "SINTÉTICA (prueba de código)"
+
+# Validación de datos
+assert len(temperatura) == N, f"Se esperaban {N} muestras y hay {len(temperatura)}"
+assert np.all(np.isfinite(temperatura)), "Hay datos faltantes"
+assert (pd.Series(fechas).diff().dropna() == pd.Timedelta(hours=1)).all(), \
+    "Las muestras no son horarias consecutivas"
+
+print("\nDATOS VALIDADOS")
+print("Fuente:", fuente)
+print("Muestras:", N, "| Intervalo:", TS, "h")
+print(f"Min: {temperatura.min():.2f} °C | Max: {temperatura.max():.2f} °C | "
+      f"Media: {temperatura.mean():.2f} °C | Desv.: {temperatura.std():.2f} °C")
+
+# ------------------------------------------------------------
+# 3. RUIDO, CUANTIFICACIÓN VIRTUAL Y SNR
+# ------------------------------------------------------------
+rng = np.random.default_rng(SEMILLA)
+ruido = rng.normal(0, SIGMA, N)
+x_ruidosa = temperatura + ruido
+
+DELTA = (TMAX - TMIN) / (2 ** BITS - 1)
+temp_12bits = np.round(np.clip(temperatura, TMIN, TMAX) / DELTA) * DELTA
+
+snr_entrada_db = 10 * np.log10(np.var(temperatura) / SIGMA ** 2)
+err_cuant = temp_12bits - temperatura
+snr_cuant_db = 10 * np.log10(np.var(temperatura) / np.mean(err_cuant ** 2))
+
+print(f"\nCuantificación virtual {BITS} bits: Δ = {DELTA:.5f} °C "
+      f"(error teórico Δ/√12 = {DELTA/np.sqrt(12):.5f} °C)")
+print(f"SNR señal/ruido añadido: {snr_entrada_db:.1f} dB")
+print(f"SNR de cuantificación:   {snr_cuant_db:.1f} dB")
+
+# ------------------------------------------------------------
+# 4. FILTROS
+# ------------------------------------------------------------
+b_ma, a_ma = np.ones(M) / M, [1.0]
+b_iir, a_iir = [ALPHA], [1.0, -(1 - ALPHA)]
+b_fir = signal.firwin(N_FIR, FC, window="hamming", fs=FS, pass_zero="lowpass")
+a_fir = [1.0]
+
+filtros = {
+    "Media móvil M=5": (b_ma, a_ma),
+    "IIR α=0.35": (b_iir, a_iir),
+    "FIR 7 Hamming": (b_fir, a_fir),
+}
+
+print("\nCoeficientes FIR:", np.round(b_fir, 6), "| suma =", round(b_fir.sum(), 6))
+
+
+def aplicar(b, a, x):
+    zi = signal.lfilter_zi(b, a) * x[0]
+    y, _ = signal.lfilter(b, a, x, zi=zi)
+    return y
+
+
+def rms(x):
+    return float(np.sqrt(np.mean(np.asarray(x) ** 2)))
+
+
+def respuesta_impulso(b, a, L=4000):
+    d = np.zeros(L)
+    d[0] = 1
+    return signal.lfilter(b, a, d)
+
+
+def ganancia_ruido_blanco(b, a):
+    """Ganancia RMS teórica para ruido blanco: sqrt(sum h^2)."""
+    return float(np.sqrt(np.sum(respuesta_impulso(b, a) ** 2)))
+
+
+def retardo_dc(b, a):
+    """Retardo de grupo en DC (h): sum(k h[k]) / sum(h[k])."""
+    h = respuesta_impulso(b, a)
+    k = np.arange(len(h))
+    return float(np.sum(k * h) / np.sum(h))
+
+
+salidas = {nom: aplicar(b, a, x_ruidosa) for nom, (b, a) in filtros.items()}
+salidas_ref = {nom: aplicar(b, a, temperatura) for nom, (b, a) in filtros.items()}
+
+# ------------------------------------------------------------
+# 5. MEDICIÓN 1: REDUCCIÓN DEL RUIDO RESIDUAL
+#    r[n] = H{x[n]} - H{s[n]};  R = 100 (1 - RMS(r)/RMS(w))
+# ------------------------------------------------------------
+rms_w = rms(ruido[DESCARTE:])
+resultados = []
+residuos = {}
+
+for nom, (b, a) in filtros.items():
+    r = salidas[nom] - salidas_ref[nom]
+    residuos[nom] = r
+    rms_r = rms(r[DESCARTE:])
+    red = 100 * (1 - rms_r / rms_w)
+
+    # Referencia teórica para ruido blanco
+    red_teo = 100 * (1 - ganancia_ruido_blanco(b, a))
+
+    # Dispersión de la reducción con N_MONTECARLO semillas distintas
+    reds = []
+    gen = np.random.default_rng(2026)
+    for _ in range(N_MONTECARLO):
+        w = gen.normal(0, SIGMA, N)
+        rr = aplicar(b, a, temperatura + w) - aplicar(b, a, temperatura)
+        reds.append(100 * (1 - rms(rr[DESCARTE:]) / rms(w[DESCARTE:])))
+    reds = np.array(reds)
+
+    resultados.append({
+        "Filtro": nom,
+        "RMS ruido entrada (°C)": rms_w,
+        "RMS residual (°C)": rms_r,
+        "Reducción medida (%)": red,
+        "Reducción teórica (%)": red_teo,
+        "Diferencia medida-teórica (pts %)": red - red_teo,
+        f"Monte Carlo media (%) [{N_MONTECARLO} semillas]": reds.mean(),
+        "Monte Carlo desv. (pts %)": reds.std(),
+    })
+
+# ------------------------------------------------------------
+# 6. MEDICIÓN 2: RETARDO ANTE ESCALÓN (cruce del 50 %)
+# ------------------------------------------------------------
+LONG_ESC, INICIO_ESC, T_BAJA, T_ALTA = 45, 10, 25.0, 28.0
+UMBRAL = (T_BAJA + T_ALTA) / 2
+escalon = np.full(LONG_ESC, T_BAJA)
+escalon[INICIO_ESC:] = T_ALTA
+
+respuestas_esc = {}
+for i, (nom, (b, a)) in enumerate(filtros.items()):
+    y = aplicar(b, a, escalon)
+    respuestas_esc[nom] = y
+    idx = np.where((np.arange(LONG_ESC) >= INICIO_ESC) & (y >= UMBRAL))[0]
+    if len(idx):
+        k = idx[0]
+        retardo_muestra = (k - INICIO_ESC) * TS
+        # Interpolación lineal del cruce exacto del 50 %
+        t_cruce = (k - 1) + (UMBRAL - y[k - 1]) / (y[k] - y[k - 1])
+        retardo_interp = (t_cruce - INICIO_ESC) * TS
+    else:
+        retardo_muestra = retardo_interp = np.nan
+    resultados[i]["Retardo 50% por muestra (h)"] = retardo_muestra
+    resultados[i]["Retardo 50% interpolado (h)"] = retardo_interp
+    resultados[i]["Retardo de grupo DC teórico (h)"] = retardo_dc(b, a)
+
+# ------------------------------------------------------------
+# 7. MÉTRICAS ADICIONALES (efecto sobre la señal de interés)
+# ------------------------------------------------------------
+for i, (nom, (b, a)) in enumerate(filtros.items()):
+    w_, H = signal.freqz(b, a, worN=[2 * np.pi * F_DIARIA])
+    resultados[i]["Ganancia a 24 h (dB)"] = 20 * np.log10(abs(H[0]))
+    resultados[i]["Distorsión señal real RMS (°C)"] = rms(
+        (salidas_ref[nom] - temperatura)[DESCARTE:])
+    # Error total frente a la referencia: ruido residual + distorsión/retardo
+    resultados[i]["RMSE total H{x} vs s (°C)"] = rms(
+        (salidas[nom] - temperatura)[DESCARTE:])
+    # Retardo medido sobre la serie REAL: desplazamiento tau (h) de la
+    # referencia que mejor reproduce la salida filtrada sin ruido
+    n_ = np.arange(N)
+    taus = np.arange(0, 6, 0.01)
+    errs = [rms((salidas_ref[nom] - np.interp(n_ - t, n_, temperatura))[DESCARTE:])
+            for t in taus]
+    resultados[i]["Retardo en serie real (h)"] = taus[int(np.argmin(errs))]
+
+tabla = pd.DataFrame(resultados)
+pd.set_option("display.width", 250, "display.max_columns", 30)
+print("\nRESULTADOS")
+print(tabla.round(4).T.to_string())
+
+# ------------------------------------------------------------
+# 8. FIGURAS
+# ------------------------------------------------------------
+horas = np.arange(N)
+colores = {"Media móvil M=5": "tab:orange", "IIR α=0.35": "tab:green",
+           "FIR 7 Hamming": "tab:red"}
+
+# Fig. 1: señal real y contaminada
+plt.figure(figsize=(12, 4.5))
+plt.plot(horas, x_ruidosa, lw=0.8, alpha=0.6, label="Temperatura + ruido (σ = 0.6 °C)")
+plt.plot(horas, temperatura, lw=2, label=f"Temperatura de referencia ({fuente})")
+plt.xlabel("Tiempo (h)"); plt.ylabel("Temperatura (°C)")
+plt.title("Fig. 1. Serie de temperatura de referencia y señal contaminada")
+plt.legend(); plt.grid(alpha=0.3); plt.tight_layout()
+plt.savefig(f"{CARPETA}/fig1_entrada.png", dpi=300); mostrar()
+
+# Fig. 2: comparación (serie completa y zoom de 3 días)
+fig, ax = plt.subplots(2, 1, figsize=(12, 8))
+for k, (xlim, tit) in enumerate([((0, N), "14 días"), ((96, 168), "Zoom: 3 días")]):
+    ax[k].plot(horas, x_ruidosa, lw=0.6, alpha=0.4, label="Con ruido")
+    ax[k].plot(horas, temperatura, lw=2, color="k", label="Referencia")
+    for nom, y in salidas.items():
+        ax[k].plot(horas, y, lw=1.5, color=colores[nom], label=nom)
+    ax[k].set_xlim(*xlim); ax[k].grid(alpha=0.3)
+    ax[k].set_xlabel("Tiempo (h)"); ax[k].set_ylabel("Temperatura (°C)")
+    ax[k].set_title(tit)
+ax[0].legend(ncol=3, fontsize=8)
+fig.suptitle("Fig. 2. Comparación de los tres filtros"); fig.tight_layout()
+fig.savefig(f"{CARPETA}/fig2_filtros.png", dpi=300); mostrar()
+
+# Fig. 3: respuesta al escalón
+plt.figure(figsize=(10, 4.5))
+plt.step(np.arange(LONG_ESC), escalon, where="post", color="k", lw=2, label="Escalón")
+for nom, y in respuestas_esc.items():
+    plt.plot(y, "o-", ms=3, color=colores[nom], label=nom)
+plt.axhline(UMBRAL, ls="--", color="gray", label="Umbral 50 %")
+plt.xlim(6, 23); plt.xlabel("Tiempo (h)"); plt.ylabel("Temperatura (°C)")
+plt.title("Fig. 3. Respuesta al escalón y retardo de detección")
+plt.legend(); plt.grid(alpha=0.3); plt.tight_layout()
+plt.savefig(f"{CARPETA}/fig3_escalon.png", dpi=300); mostrar()
+
+# Fig. 4: reducción del ruido (medida vs teórica vs Monte Carlo)
+etq = list(filtros)
+xpos = np.arange(3)
+mc_col = [c for c in tabla.columns if c.startswith("Monte Carlo media")][0]
+plt.figure(figsize=(9, 4.8))
+plt.bar(xpos - 0.27, tabla["Reducción medida (%)"], 0.27, label="Medida (semilla 115)")
+plt.bar(xpos, tabla[mc_col], 0.27, yerr=tabla["Monte Carlo desv. (pts %)"],
+        capsize=4, label=f"Media de {N_MONTECARLO} semillas ± 1σ")
+plt.bar(xpos + 0.27, tabla["Reducción teórica (%)"], 0.27, label="Teórica (ruido blanco)")
+plt.xticks(xpos, etq); plt.ylabel("Reducción del ruido (%)")
+plt.title("Fig. 4. Medición 1: reducción del ruido residual")
+plt.legend(fontsize=8); plt.grid(axis="y", alpha=0.3); plt.tight_layout()
+plt.savefig(f"{CARPETA}/fig4_reduccion.png", dpi=300); mostrar()
+
+# Fig. 5: respuesta en frecuencia
+plt.figure(figsize=(9, 4.8))
+for nom, (b, a) in filtros.items():
+    w, H = signal.freqz(b, a, worN=2048, fs=FS)
+    plt.plot(w, 20 * np.log10(np.maximum(abs(H), 1e-6)), color=colores[nom], label=nom)
+plt.axvline(F_DIARIA, ls=":", color="k", label="Ciclo diario (1/24 c/h)")
+plt.ylim(-60, 5); plt.xlabel("Frecuencia (ciclos/h)"); plt.ylabel("|H| (dB)")
+plt.title("Fig. 5. Respuesta en frecuencia (Nyquist = 0.5 c/h)")
+plt.legend(); plt.grid(alpha=0.3); plt.tight_layout()
+plt.savefig(f"{CARPETA}/fig5_frecuencia.png", dpi=300); mostrar()
+
+# Fig. 6: polos y ceros
+fig, ax = plt.subplots(1, 3, figsize=(12, 4))
+th = np.linspace(0, 2 * np.pi, 400)
+for axk, (nom, (b, a)) in zip(ax, filtros.items()):
+    z = np.roots(b) if len(b) > 1 else np.array([])
+    p = np.roots(a) if len(a) > 1 else np.array([])
+    axk.plot(np.cos(th), np.sin(th), "k", lw=0.8)
+    axk.plot(z.real, z.imag, "o", mfc="none", color="tab:blue", label="Ceros")
+    axk.plot(p.real, p.imag, "x", color="tab:red", label="Polos")
+    axk.set_aspect("equal"); axk.grid(alpha=0.3); axk.set_title(nom)
+    axk.set_xlabel("Re"); axk.set_ylabel("Im")
+ax[0].legend(fontsize=8)
+fig.suptitle("Fig. 6. Diagrama de polos y ceros (el IIR tiene un polo en z = 0.65 y un cero en el origen)")
+fig.tight_layout(); fig.savefig(f"{CARPETA}/fig6_polos_ceros.png", dpi=300); mostrar()
+
+# ------------------------------------------------------------
+# 9. EXPORTACIÓN
+# ------------------------------------------------------------
+pd.DataFrame({
+    "time": fechas,
+    "temperatura_referencia": temperatura,
+    "temperatura_cuantizada_virtual_12bits": temp_12bits,
+    "ruido_simulado": ruido,
+    "entrada_ruidosa": x_ruidosa,
+    **{f"salida {nom}": y for nom, y in salidas.items()},
+}).to_csv(f"{CARPETA}/senales.csv", index=False)
+tabla.to_csv(f"{CARPETA}/tabla_resultados.csv", index=False)
+
+with open(f"{CARPETA}/resumen.json", "w", encoding="utf-8") as f:
+    json.dump({
+        "fuente": fuente, "n_muestras": N, "sigma": SIGMA, "semilla": SEMILLA,
+        "snr_entrada_db": snr_entrada_db, "snr_cuantificacion_db": snr_cuant_db,
+        "resolucion_12bits_C": DELTA,
+    }, f, indent=2, ensure_ascii=False)
+
+print(f"\nListo. Archivos guardados en '{CARPETA}/'.")
