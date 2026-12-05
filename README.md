@@ -140,44 +140,303 @@ El proyecto no constituye una calibración física de sensores.
 
 ---
 # FASE 3 — RESULTADOS FINALES
-
+# PROYECTO FINAL TDS115 
 ## Comparador de suavizado para sensores de temperatura
 
-### Descripción
+**Universidad de El Salvador**  
+Facultad de Ingeniería y Arquitectura  
+Escuela de Ingeniería Eléctrica  
+Tratamiento Digital de la Señal — TDS115  
+Ciclo II — 2026
 
-En esta fase se presenta la evaluación final de tres
-filtros digitales aplicados a registros históricos de
+---
+
+## 1. DESCRIPCIÓN DEL PROYECTO
+
+El presente proyecto desarrolla una comparación de tres métodos
+de suavizado digital aplicados a registros históricos de
 temperatura ambiental de San Salvador, El Salvador.
 
-Los métodos evaluados son:
+Se implementaron filtros de media móvil, IIR de primer orden
+y FIR con ventana Hamming mediante Python y SciPy.
 
-- Filtro de media móvil de 5 muestras.
-- Filtro IIR de primer orden (α = 0.35).
-- Filtro FIR de 7 coeficientes con ventana Hamming.
+El estudio evalúa la reducción del ruido, el retardo de
+detección y el error total introducido por cada filtro.
 
-La investigación analiza la reducción del ruido,
-el retardo de detección y el error total de los filtros.
+La investigación utiliza 336 registros horarios de temperatura,
+obtenidos del modelo de reanálisis ERA5 mediante Open-Meteo.
 
-## DOCUMENTOS OFICIALES — FASE 3
+---
+
+## 2. OBJETIVO GENERAL
+
+Diseñar, implementar y comparar tres métodos de suavizado
+digital aplicados a registros históricos de temperatura,
+cuantificando la reducción del ruido añadido y el retardo
+introducido por cada filtro.
+
+---
+
+## 3. DOCUMENTOS OFICIALES DE LA FASE 3
 
 ### Artículo científico IEEE
 
-📄 **[VER ARTÍCULO IEEE — FASE 3](Articulo_Fase3_TDS115.pdf)**
+El artículo presenta los fundamentos matemáticos,
+la metodología, las simulaciones, los resultados
+experimentales y las conclusiones del proyecto.
+
+📄 **[VER ARTÍCULO IEEE — FASE 3](../Articulo_Fase3_TDS115.pdf)**
 
 ### Presentación final
 
-📊 **[VER PRESENTACIÓN FINAL — FASE 3](TDS115_Fase_3_PRESENTACIONES.pptx)**
+Presentación de 10 diapositivas correspondiente
+a la defensa final del proyecto.
 
-## RESULTADOS PRINCIPALES
+📊 **[VER PRESENTACIÓN FINAL — FASE 3](../TDS115_Fase_3_PRESENTACIONES.pptx)**
 
-| Filtro | Reducción de ruido | Retardo |
-|---|---|---|
-| Media móvil | 62.44 % | 2 horas |
-| IIR | 58.55 % | 1 hora |
-| FIR Hamming | 56.39 % | 3 horas |
+---
 
-Los porcentajes corresponden a una realización de ruido
-con semilla 115. Los resultados completos y el análisis
-estadístico se encuentran en el artículo IEEE.
+## 4. CÓDIGO Y SIMULACIÓN EN GOOGLE COLAB
+
+La implementación computacional se desarrolló utilizando:
+
+- Python
+- NumPy
+- SciPy
+- pandas
+- Matplotlib
+- Google Colab
+
+El código permite realizar la adquisición de datos,
+generación de ruido, aplicación de filtros y evaluación
+de las mediciones.
+
+### Simulación en Google Colab
+
+🔗 **[ABRIR SIMULACIÓN COMPLETA EN GOOGLE COLAB](https://colab.research.google.com/drive/1HYsn0eoPrWsG8u3jJvbnKcEurl2uMF9-?usp=sharing#scrollTo=b2a9175e)**
+
+### Código fuente Python
+
+El código fuente de la Fase 3 corresponde al archivo:
+
+`fase3_comparador.py`
+
+Este archivo debe incorporarse a la carpeta Fase_3
+para permitir su consulta y ejecución independiente.
+
+---
+
+## 5. DATOS Y PARÁMETROS DE SIMULACIÓN
+
+| Parámetro | Valor |
+|---|---|
+| Fuente | Open-Meteo, ERA5 |
+| Ubicación | San Salvador, El Salvador |
+| Variable | Temperatura del aire a 2 m |
+| Período | 1–14 de octubre de 2026 |
+| Número de muestras | 336 |
+| Frecuencia de muestreo | 1 muestra/hora |
+| Frecuencia de Nyquist | 0.5 ciclos/h |
+| Ruido añadido | Gaussiano blanco |
+| Desviación estándar | 0.6 °C |
+| Semilla aleatoria | 115 |
+| Cuantificación virtual | 12 bits |
+| Rango de cuantificación | 0–50 °C |
+
+---
+
+## 6. FILTROS DIGITALES IMPLEMENTADOS
+
+### Filtro de media móvil
+
+- Número de muestras: M = 5.
+- Orden del filtro: 4.
+- Estructura causal.
+- Promedio aritmético de cinco muestras consecutivas.
+
+### Filtro IIR de primer orden
+
+- Orden del filtro: 1.
+- Coeficiente de suavizado: α = 0.35.
+- Estructura recursiva.
+- Utiliza la entrada actual y la salida anterior.
+
+### Filtro FIR con ventana Hamming
+
+- Número de coeficientes: 7.
+- Orden del filtro: 6.
+- Frecuencia de corte: 0.125 ciclos/h.
+- Diseño mediante scipy.signal.firwin.
+- Coeficientes normalizados.
+
+---
+
+## 7. METODOLOGÍA DE EVALUACIÓN
+
+Se utilizaron dos mediciones principales.
+
+### Medición 1. Reducción del ruido residual
+
+Se compara la señal de temperatura contaminada
+con ruido artificial y la señal de referencia,
+después de aplicar cada filtro.
+
+La reducción se expresa mediante el porcentaje
+de disminución del valor RMS del ruido.
+
+### Medición 2. Retardo de detección
+
+Se aplica un escalón sintético de temperatura
+de 25 °C a 28 °C.
+
+El retardo corresponde al tiempo necesario para
+alcanzar el 50 % del cambio aplicado, equivalente
+a una temperatura de 26.5 °C.
+
+También se realiza un análisis complementario
+del error total frente a la señal de referencia.
+
+---
+
+## 8. RESULTADOS FINALES
+
+### Reducción porcentual del ruido
+
+| Filtro digital | Semilla 115 | Promedio de 500 ensayos |
+|---|---:|---:|
+| Media móvil | 62.44 % | 55.23 % |
+| IIR de primer orden | 58.55 % | 53.90 % |
+| FIR con Hamming | 56.39 % | 49.44 % |
+
+Los resultados muestran que el filtro de media
+móvil obtuvo la mayor reducción promedio del ruido
+entre las tres configuraciones evaluadas.
+
+### Retardo de detección
+
+| Filtro digital | Retardo |
+|---|---:|
+| Media móvil | 2 h |
+| IIR | 1 h |
+| FIR Hamming | 3 h |
+
+El filtro IIR presentó el menor retardo al alcanzar
+el 50 % del cambio de temperatura.
+
+### Error total frente a la referencia
+
+| Señal | Error RMS |
+|---|---:|
+| Señal sin filtrar | 0.571 °C |
+| Media móvil | 1.38 °C |
+| IIR | 1.10 °C |
+| FIR Hamming | 2.05 °C |
+
+Aunque los filtros redujeron el ruido,
+también introdujeron distorsión y retardo.
+
+Con el nivel de ruido estudiado, la señal
+sin filtrar presentó el menor error total.
+
+---
+
+## 9. ANÁLISIS COMPLEMENTARIO
+
+Se realizó un barrido de parámetros para evaluar
+el compromiso entre suavizado y retardo.
+
+Se modificaron:
+
+- Número de muestras de la media móvil.
+- Coeficiente de suavizado del filtro IIR.
+- Número de coeficientes del filtro FIR.
+
+El ajuste IIR con α = 0.70 presentó un error
+medio de 0.55 °C, frente a 0.60 °C de la señal
+sin filtrar, en el barrido de 200 realizaciones.
+
+También se determinaron los umbrales de ruido
+a partir de los cuales resulta conveniente
+aplicar los filtros en la serie estudiada.
+
+---
+
+## 10. REPRODUCCIÓN DE LA SIMULACIÓN
+
+Para reproducir el proyecto:
+
+1. Abrir el enlace de Google Colab.
+2. Verificar que se utilicen los datos reales ERA5.
+3. Ejecutar todas las celdas.
+4. Revisar las tablas de resultados.
+5. Analizar las gráficas generadas.
+6. Descargar los archivos de simulación.
+
+El programa permite generar las señales procesadas,
+las métricas de evaluación y las figuras utilizadas
+para el análisis del proyecto.
+
+---
+
+## 11. LIMITACIONES
+
+Los datos utilizados corresponden a un reanálisis
+meteorológico y no a mediciones directas de
+un sensor físico.
+
+El ruido incorporado es artificial y responde
+a un modelo gaussiano blanco.
+
+El proyecto constituye una aplicación académica
+de tratamiento digital de señales y no representa
+un procedimiento de calibración metrológica.
+
+---
+
+## 12. CONCLUSIONES
+
+Los tres filtros digitales permitieron reducir
+las perturbaciones añadidas a los registros
+históricos de temperatura.
+
+La media móvil presentó la mayor reducción
+promedio del ruido, mientras que el filtro IIR
+alcanzó el menor retardo de detección.
+
+Sin embargo, con los parámetros iniciales,
+los tres filtros incrementaron el error total
+respecto de la señal de referencia.
+
+Por tanto, la selección del filtro debe considerar
+el compromiso entre reducción de ruido, retardo
+y conservación de las variaciones térmicas.
+
+---
+
+## 13. INTEGRANTES
+
+| Nombre | Carnet |
+|---|---|
+| Ruendy Josué Granados López | GL19016 |
+| Carlos Alejandro Jiménez Martínez | JM21009 |
+| Herbert Enrique Gómez Núñez | GN21001 |
+
+**Docente:** Lic. José Antonio Fuentes Velásquez.
+
+**Universidad de El Salvador — Ciclo II 2026**
+
+---
+
+## 14. REFERENCIAS Y ATRIBUCIÓN
+
+Los registros meteorológicos utilizados proceden
+de Open-Meteo, mediante el modelo de reanálisis ERA5.
+
+Documentación oficial:
+
+https://open-meteo.com/en/docs/historical-weather-api
+
+El procesamiento digital se realizó mediante
+Python, NumPy, SciPy, pandas y Matplotlib.
 
 ---
