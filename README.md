@@ -196,8 +196,7 @@ Se desarrollan los fundamentos del procesamiento digital,
 el diseño de los filtros de media móvil, IIR y FIR,
 la implementación en Python, las simulaciones y los
 resultados obtenidos.
-
-📊 **[VER PRESENTACIÓN FINAL COMPLETA — FASE 3](../TDS115_Fase_3_PRESENTACIONES_completa.pptx)**
+📊 **[PRESENTACIÓN FINAL COMPLETA — FASE 3](TDS115_Fase_3_PRESENTACIONES_completa.pptx)**
 
 ---
 
