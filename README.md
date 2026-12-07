@@ -187,7 +187,7 @@ experimentales y las conclusiones del proyecto.
 
 📄 **[VER ARTÍCULO IEEE — FASE 3](../Articulo_Fase3_TDS115.pdf)**
 
-### Presentación final
+### Presentación final actualizada — Fase 3
 
 La presentación final del proyecto contiene 16 diapositivas
 principales y 2 anexos técnicos.
